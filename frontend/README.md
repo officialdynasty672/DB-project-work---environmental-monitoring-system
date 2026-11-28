@@ -11,6 +11,6 @@ The pages, styles, and browser code live in this folder. Flask serves `templates
 
 ## Data
 
-The browser reads from `/api/...` endpoints. The Flask API now reads records from MySQL. Add more dates to the database before using the trend and correlation views; both need at least 10 dates.
+The browser reads from `/api/...` endpoints. The Flask API reads records from MySQL. Add more dates to the database before using the trend view, which needs at least 10 points.
 
 Chart.js, Leaflet, OpenStreetMap tiles, and the font stylesheet load from public CDNs and need an internet connection.

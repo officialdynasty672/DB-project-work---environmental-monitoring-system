@@ -1,7 +1,5 @@
 from collections import defaultdict
 from datetime import date, datetime, timedelta
-import math
-
 from flask import Blueprint, jsonify, render_template, request
 
 from .db import fetch_all, fetch_one
@@ -401,124 +399,12 @@ def compare():
 
     groups = []
     for label, values in sorted(grouped.items()):
-        ordered = sorted(values)
-        outside = sum(1 for value in values if reading_status(parameter, value) == "above_limit")
         groups.append({
             "group": label,
             "mean": round(sum(values) / len(values), 2),
-            "median": _median(ordered),
-            "lowest": ordered[0],
-            "highest": ordered[-1],
-            "standard_deviation": round(_std(values), 2),
-            "count": len(values),
-            "share_above_limit": round(outside / len(values), 4) if parameter["limits"] else None,
         })
     return jsonify({"parameter": parameter["name"], "unit": parameter["unit"],
                     "group_by": group_by, "groups": groups})
-
-
-@api.get("/analysis/correlation")
-def correlation():
-    x_id, problem = required_id("parameter_x")
-    if problem:
-        return error(*problem)
-    y_id, problem = required_id("parameter_y")
-    if problem:
-        return error(*problem)
-    x_parameter, y_parameter = get_parameter(x_id), get_parameter(y_id)
-    if x_parameter is None or y_parameter is None:
-        return error("Unknown parameter id", 404)
-    station_raw, region_raw = request.args.get("station_id"), request.args.get("region_id")
-    if bool(station_raw) == bool(region_raw):
-        return error("Provide either station_id or region_id", 400)
-
-    if station_raw:
-        try:
-            station_id = int(station_raw)
-        except ValueError:
-            return error("station_id must be a number", 400)
-        station = get_station(station_id)
-        if station is None:
-            return error("Unknown station id", 404)
-        allowed = {item["id"] for item in parameters_for_station(station)}
-        if x_id not in allowed or y_id not in allowed:
-            return error("Both parameters must be measured at the selected station", 400)
-        selected_ids = {station_id}
-        region_id = None
-    else:
-        try:
-            region_id = int(region_raw)
-        except ValueError:
-            return error("region_id must be a number", 400)
-        region = fetch_one("SELECT name FROM regions WHERE region_id = %s", (region_id,))
-        if region is None:
-            return error("Unknown region id", 404)
-        selected_ids = {item["id"] for item in stations() if item["region_id"] == region_id}
-
-    start, end, problem = date_inputs()
-    if problem:
-        return error(*problem)
-    x_by_day, y_by_day = defaultdict(list), defaultdict(list)
-    for row in measurement_rows(x_id, start=start, end=end):
-        if row["station_id"] in selected_ids:
-            x_by_day[row["date"]].append(row["value"])
-    for row in measurement_rows(y_id, start=start, end=end):
-        if row["station_id"] in selected_ids:
-            y_by_day[row["date"]].append(row["value"])
-    days = sorted(set(x_by_day) & set(y_by_day))
-    if len(days) < 10:
-        return error("There is not enough paired data (need at least 10 days)", 400)
-    xs = [sum(x_by_day[day]) / len(x_by_day[day]) for day in days]
-    ys = [sum(y_by_day[day]) / len(y_by_day[day]) for day in days]
-    return jsonify({"parameter_x": x_parameter["name"], "parameter_y": y_parameter["name"],
-                    "correlation": round(_correlation(xs, ys), 4), "point_count": len(days),
-                    "points": [{"date": day, "x": round(x, 2), "y": round(y, 2)}
-                               for day, x, y in zip(days, xs, ys)]})
-
-
-@api.get("/analysis/unusual")
-def unusual():
-    parameter_id, problem = required_id("parameter_id")
-    if problem:
-        return error(*problem)
-    parameter = get_parameter(parameter_id)
-    if parameter is None:
-        return error("Unknown parameter id", 404)
-    station_raw = request.args.get("station_id")
-    station_id = None
-    if station_raw:
-        try:
-            station_id = int(station_raw)
-        except ValueError:
-            return error("station_id must be a number", 400)
-        if get_station(station_id) is None:
-            return error("Unknown station id", 404)
-    start, end, problem = date_inputs()
-    if problem:
-        return error(*problem)
-    rows = measurement_rows(parameter_id, station_id, start, end)
-    grouped = defaultdict(list)
-    for row in rows:
-        grouped[row["station_id"]].append(row)
-    station_by_id = {station["id"]: station for station in stations()}
-    unusual_rows = []
-    for sid, values in grouped.items():
-        numbers = [row["value"] for row in values]
-        deviation = _std(numbers)
-        if not deviation:
-            continue
-        average = sum(numbers) / len(numbers)
-        for row in values:
-            distance = abs(row["value"] - average) / deviation
-            if distance > 3:
-                unusual_rows.append({
-                    "station": station_by_id[sid]["name"], "station_id": sid,
-                    "date": row["date"], "value": row["value"], "unit": parameter["unit"],
-                    "standard_deviations_from_mean": round(distance, 2),
-                })
-    unusual_rows.sort(key=lambda row: row["standard_deviations_from_mean"], reverse=True)
-    return jsonify({"parameter": parameter["name"], "unit": parameter["unit"],
-                    "readings": unusual_rows[:50]})
 
 
 @api.get("/map/stations")
@@ -571,20 +457,6 @@ def season_name(month):
     return "minor rainy"
 
 
-def _median(values):
-    middle = len(values) // 2
-    if len(values) % 2:
-        return values[middle]
-    return round((values[middle - 1] + values[middle]) / 2, 2)
-
-
-def _std(values):
-    if len(values) < 2:
-        return 0
-    mean = sum(values) / len(values)
-    return math.sqrt(sum((value - mean) ** 2 for value in values) / (len(values) - 1))
-
-
 def _slope(values):
     count = len(values)
     mean_x = (count - 1) / 2
@@ -592,14 +464,6 @@ def _slope(values):
     denominator = sum((index - mean_x) ** 2 for index in range(count))
     return sum((index - mean_x) * (value - mean_y)
                for index, value in enumerate(values)) / denominator if denominator else 0
-
-
-def _correlation(xs, ys):
-    mean_x, mean_y = sum(xs) / len(xs), sum(ys) / len(ys)
-    numerator = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys))
-    total_x = sum((x - mean_x) ** 2 for x in xs)
-    total_y = sum((y - mean_y) ** 2 for y in ys)
-    return numerator / math.sqrt(total_x * total_y) if total_x and total_y else 0
 
 
 def _missing_share(start, end, point_count, resolution):
