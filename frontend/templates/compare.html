@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Compare{% endblock %}
+{% block page_id %}compare{% endblock %}
+{% block crumb %}Compare{% endblock %}
+
+{% block content %}
+<section class="page-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span> SEE THE DIFFERENCE <span class="eyebrow-dot">·</span> PLACES & SEASONS</div><h1>Patterns, side by side<span class="heading-period">.</span></h1><p class="intro">Compare environmental conditions across stations and seasons.</p></div></section>
+<section class="filter-panel panel compare-filters">
+  <div class="filter-control"><label for="compare-parameter">Parameter</label><select id="compare-parameter"></select></div>
+  <div class="filter-control"><label for="compare-group">Compare by</label><select id="compare-group"><option value="station">Station</option><option value="region">Region</option><option value="month">Month</option><option value="season">Season</option></select></div>
+  <div class="filter-control"><label for="compare-period">Period</label><select id="compare-period"><option value="all">Full period</option><option value="90">Last 90 days</option><option value="30">Last 30 days</option></select></div>
+  <button class="button button-primary" id="compare-apply">Compare <span>→</span></button>
+</section>
+<section class="content-grid compare-grid">
+  <article class="panel chart-panel compare-chart-panel"><div class="panel-heading"><div><div class="eyebrow muted-eyebrow" id="compare-chart-label">AVERAGE BY STATION</div><h2>Where readings differ</h2><p class="panel-subtitle" id="compare-chart-subtitle"></p></div></div><div class="chart-wrap chart-compare"><canvas id="compare-chart"></canvas></div><p class="inline-message" id="compare-message" role="status"></p></article>
+  <article class="panel insights-panel"><div class="eyebrow muted-eyebrow">A QUICK READ</div><h2>What stands out</h2><div id="compare-insights"><p class="inline-message">Loading comparison…</p></div></article>
+</section>
+<section class="panel readings-panel compare-table-panel"><div class="panel-heading compact-heading"><div><div class="eyebrow muted-eyebrow">SUMMARY STATISTICS</div><h2>Group breakdown</h2></div><span class="unit-chip" id="compare-unit"></span></div><div class="table-scroll"><table class="data-table"><thead><tr><th>GROUP</th><th>MEAN</th><th>MEDIAN</th><th>LOW</th><th>HIGH</th><th>STD. DEV.</th><th>COUNT</th><th>OUTSIDE LIMIT</th></tr></thead><tbody id="compare-table"><tr><td colspan="8">Loading comparison…</td></tr></tbody></table></div></section>
+<section class="panel readings-panel unusual-panel"><div class="panel-heading compact-heading"><div><div class="eyebrow muted-eyebrow">DATA CHECK</div><h2>Unusual readings</h2></div></div><div class="table-scroll"><table class="data-table"><thead><tr><th>STATION</th><th>DATE</th><th>READING</th><th>DISTANCE FROM AVERAGE</th></tr></thead><tbody id="unusual-table"><tr><td colspan="4">Loading readings…</td></tr></tbody></table></div></section>
+<section class="panel correlation-panel">
+  <div class="panel-heading"><div><div class="eyebrow muted-eyebrow">RELATIONSHIPS</div><h2>Do these measurements move together?</h2><p class="panel-subtitle">Compare daily averages for two parameters at a station or across a region.</p></div></div>
+  <div class="correlation-controls">
+    <div class="filter-control"><label for="correlation-x">First parameter</label><select id="correlation-x"></select></div>
+    <div class="filter-control"><label for="correlation-y">Second parameter</label><select id="correlation-y"></select></div>
+    <div class="filter-control"><label for="correlation-place-type">Compare within</label><select id="correlation-place-type"><option value="region">Region</option><option value="station">Station</option></select></div>
+    <div class="filter-control" id="correlation-region-wrap"><label for="correlation-region">Region</label><select id="correlation-region"></select></div>
+    <div class="filter-control hidden" id="correlation-station-wrap"><label for="correlation-station">Station</label><select id="correlation-station"></select></div>
+    <button class="button button-primary" id="correlation-apply">Show relationship <span>→</span></button>
+  </div>
+  <div class="correlation-result"><div class="correlation-number"><small>Correlation</small><strong id="correlation-value">—</strong><span id="correlation-count">Choose two parameters to begin</span></div><div class="correlation-chart-wrap"><canvas id="correlation-chart"></canvas></div></div>
+  <p class="inline-message" id="correlation-message" role="status"></p>
+</section>
+{% endblock %}

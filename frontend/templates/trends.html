@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Trends{% endblock %}
+{% block page_id %}trends{% endblock %}
+{% block crumb %}Trends{% endblock %}
+
+{% block content %}
+<section class="page-heading"><div><div class="eyebrow"><span class="eyebrow-line"></span> CHANGE OVER TIME <span class="eyebrow-dot">·</span> READINGS</div><h1>Follow the signal<span class="heading-period">.</span></h1><p class="intro">Find the rhythm, shifts, and longer patterns in each measurement.</p></div></section>
+<section class="filter-panel panel">
+  <div class="filter-control"><label for="trend-parameter">Parameter</label><select id="trend-parameter"></select></div>
+  <div class="filter-control"><label for="trend-station">Station</label><select id="trend-station"></select></div>
+  <div class="filter-control"><label for="trend-resolution">Resolution</label><select id="trend-resolution"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></div>
+  <button class="button button-primary" id="trend-apply">Update view <span>→</span></button>
+</section>
+<section class="panel trends-panel">
+  <div class="panel-heading"><div><div class="eyebrow muted-eyebrow">TIME SERIES</div><h2 id="trend-chart-title">Measurement trend</h2><p class="panel-subtitle">Readings, moving average, and fitted trend line.</p></div></div>
+  <div class="trend-legend"><span><i class="legend-line"></i> Reading</span><span><i class="legend-line smooth-line"></i> Moving average</span><span><i class="legend-dash"></i> Trend line</span><span id="trend-limit-legend"><i class="legend-limit-line"></i> Guideline</span></div>
+  <div class="chart-wrap chart-trends"><canvas id="trend-chart"></canvas></div>
+  <p class="inline-message" id="trend-message" role="status"></p>
+</section>
+<section class="metric-grid trend-metrics" id="trend-summary"></section>
+{% endblock %}
