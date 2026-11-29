@@ -162,8 +162,6 @@
       one('#metric-parameters').textContent = summary.counts.parameters;
       one('#metric-readings').textContent = number(summary.counts.readings, 0);
       one('#metric-latest').textContent = niceDate(summary.latest_date, {month: 'short', day: 'numeric'});
-      one('#metric-exceedances').textContent = `${number(summary.above_limit_last_30_days, 0)} readings outside limits in the last 30 days`;
-
       body.innerHTML = summary.latest_readings.slice(0, 8).map(row => `
         <tr>
           <td><span class="place-cell"><span class="place-pin">⌖</span><span><strong>${escapeHtml(row.station)}</strong><small>${escapeHtml(row.region)}</small></span></span></td>

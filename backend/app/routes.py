@@ -280,21 +280,16 @@ def dashboard():
             ORDER BY s.station_id, p.parameter_id
         """)
         count = fetch_one("SELECT COUNT(*) AS total FROM measurements")["total"]
-        start = date.fromisoformat(last_date) - timedelta(days=29)
-        recent = measurement_rows(start=start, end=date.fromisoformat(last_date))
     else:
-        latest, count, recent = [], 0, []
+        latest, count = [], 0
 
     by_id = {parameter["id"]: parameter for parameter in catalog}
     for row in latest:
         row["status"] = reading_status(by_id[row["parameter_id"]], row["value"])
-    above = sum(1 for row in recent
-                if reading_status(by_id[row["parameter_id"]], row["value"]) == "above_limit")
     region_count = fetch_one("SELECT COUNT(*) AS total FROM regions")["total"]
     return jsonify({"counts": {"stations": len(station_rows), "regions": region_count,
                                "parameters": len(catalog), "readings": count},
                     "latest_date": last_date, "latest_readings": latest,
-                    "above_limit_last_30_days": above,
                     "data_note": "Readings are from the connected MySQL database."})
 
 
