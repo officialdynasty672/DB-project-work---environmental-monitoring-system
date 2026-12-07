@@ -39,6 +39,8 @@ main{padding-top:24px;padding-bottom:56px}
 h2{margin:0 0 16px;font-size:26px;font-weight:700;letter-spacing:-.02em}
 h3{margin:0 0 10px;font-size:15px;font-weight:600;letter-spacing:-.005em}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:var(--r);padding:18px;margin-bottom:16px;box-shadow:var(--sh);transition:background .25s,border-color .2s}
+#page-content[hidden]{display:none!important}
+.load-error{color:var(--bad)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin-bottom:16px}
 .grid .card{margin:0}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}

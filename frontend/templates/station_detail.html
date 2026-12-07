@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Station details{% endblock %}
+{% block page_id %}station_detail{% endblock %}
+{% block station_id %}{{ station_id }}{% endblock %}
+{% block content %}
+  <p><a href="/stations">← All stations</a></p>
+  <h2 id="station-name">Station</h2>
+  <p class="mu" id="station-meta"></p>
+  <div class="card"><div class="tw"><table>
+    <thead><tr><th>Parameter</th><th>Latest</th><th>Average</th><th>Limit</th><th>Readings beyond limit</th><th>Status</th></tr></thead>
+    <tbody id="parameter-rows"></tbody>
+  </table></div></div>
+  <div class="card">
+    <div class="controls"><label>Chart<select id="sp"></select></label></div>
+    <div class="cv" style="margin-top:10px"><canvas id="c1"></canvas></div>
+  </div>
+{% endblock %}

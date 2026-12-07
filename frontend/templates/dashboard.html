@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block page_id %}dashboard{% endblock %}
+{% block content %}
+  <h2>Dashboard</h2>
+  <div class="grid" id="dashboard-kpis"></div>
+  <div class="two">
+    <div class="card"><h3>PM2.5 monthly average (µg/m³)</h3><div class="cv"><canvas id="c1"></canvas></div></div>
+    <div class="card"><h3>Rainfall monthly average (mm/day)</h3><div class="cv"><canvas id="c2"></canvas></div></div>
+  </div>
+  <div class="card">
+    <h3>Latest key reading per station</h3>
+    <div class="tw"><table>
+      <thead><tr><th>Station</th><th>Region</th><th>Parameter</th><th>Latest</th><th>Limit</th><th>Status</th></tr></thead>
+      <tbody id="latest-rows"></tbody>
+    </table></div>
+  </div>
+{% endblock %}

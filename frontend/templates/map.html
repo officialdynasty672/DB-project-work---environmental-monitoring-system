@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Map{% endblock %}
+{% block page_id %}map{% endblock %}
+{% block content %}
+  <h2>Map</h2>
+  <div class="card"><div class="controls">
+    <label>Colour stations by<select id="mp"></select></label>
+    <span class="mu"><span class="dot" style="background:#2e9e6b"></span>within limit
+      <span class="dot" style="background:#e0a31b"></span>up to 50% beyond
+      <span class="dot" style="background:#d1453b"></span>more than 50% beyond
+      <span class="dot" style="background:#8a948e"></span>not measured</span>
+  </div></div>
+  <div class="card"><div id="map"></div><p class="mu">Marker colours use each station’s average over the available readings. Base map: OpenStreetMap.</p></div>
+{% endblock %}

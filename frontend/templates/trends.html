@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Trends{% endblock %}
+{% block page_id %}trends{% endblock %}
+{% block content %}
+  <h2>Trends</h2>
+  <div class="card">
+    <div class="controls">
+      <label>Parameter<select id="tp"></select></label>
+      <label>From<input type="date" id="tf"></label>
+      <label>To<input type="date" id="tt"></label>
+      <label>View<select id="tv"><option value="d">Daily (7-day average)</option><option value="m">Monthly average</option></select></label>
+    </div>
+    <div class="chips" id="ts"></div>
+  </div>
+  <div class="card"><div class="cv"><canvas id="c1"></canvas></div><div class="chips" id="tr"></div></div>
+{% endblock %}

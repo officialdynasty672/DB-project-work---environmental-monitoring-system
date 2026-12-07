@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Compare readings{% endblock %}
+{% block page_id %}compare{% endblock %}
+{% block content %}
+  <h2>Compare</h2>
+  <div class="card controls">
+    <label>Compare<select id="cm"><option value="s">Stations</option><option value="r">Regions</option><option value="q">Seasons by region</option></select></label>
+    <label>Parameter<select id="cp"></select></label>
+  </div>
+  <div class="card"><div class="cv"><canvas id="c1"></canvas></div></div>
+  <div class="card"><div class="tw" id="ct"></div><p class="mu" id="cn"></p></div>
+  <div class="card"><h3>Unusual readings</h3><p class="mu">Values far from that station’s own average (more than 2.8 standard deviations).</p><div class="tw" id="cu"></div></div>
+  <div class="card">
+    <h3>Are two parameters related?</h3>
+    <div class="controls">
+      <label>X<select id="ra"></select></label>
+      <label>Y<select id="rb"></select></label>
+      <label>Region<select id="rg"></select></label>
+    </div>
+    <div class="cv" style="margin-top:10px"><canvas id="c2"></canvas></div><p id="cr"></p>
+  </div>
+{% endblock %}

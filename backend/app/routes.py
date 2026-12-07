@@ -11,32 +11,32 @@ api = Blueprint("api", __name__, url_prefix="/api")
 # The page routes use templates and static files from frontend/.
 @pages.get("/")
 def dashboard_page():
-    return render_template("frontend.html")
+    return render_template("dashboard.html")
 
 
 @pages.get("/stations")
 def stations_page():
-    return render_template("frontend.html")
+    return render_template("stations.html")
 
 
 @pages.get("/stations/<int:station_id>")
 def station_page(station_id):
-    return render_template("frontend.html")
+    return render_template("station_detail.html", station_id=station_id)
 
 
 @pages.get("/map")
 def map_page():
-    return render_template("frontend.html")
+    return render_template("map.html")
 
 
 @pages.get("/trends")
 def trends_page():
-    return render_template("frontend.html")
+    return render_template("trends.html")
 
 
 @pages.get("/compare")
 def compare_page():
-    return render_template("frontend.html")
+    return render_template("compare.html")
 
 
 def error(message, status):
@@ -216,6 +216,11 @@ def station_detail(station_id):
 @api.get("/parameters")
 def list_parameters():
     return jsonify({"parameters": parameter_catalog()})
+
+
+@api.get("/measurements/all")
+def all_measurements():
+    return jsonify({"measurements": measurement_rows()})
 
 
 @api.get("/measurements")
