@@ -100,14 +100,14 @@ function vDash(){
 
 /* STATIONS */
 function vStations(){
- $('station-groups').innerHTML=opts(REG,(region,index)=>`<h3>${region}</h3><div class="grid">${opts(ST.filter(s=>s.reg===index),s=>`<a class="card sc" href="/stations/${s.id}"><b>${s.name}</b><div class="mu">${TY[s.type]} ? ${Object.keys(data[s.id]).length} parameters</div><div class="mu">${s.lat}, ${s.lng}</div></a>`)}</div>`);
+ $('station-groups').innerHTML=opts(REG,(region,index)=>`<h3>${region}</h3><div class="grid">${opts(ST.filter(s=>s.reg===index),s=>`<a class="card sc" href="/stations/${s.id}"><b>${s.name}</b><div class="mu">${TY[s.type]} - ${Object.keys(data[s.id]).length} parameters</div><div class="mu">${s.lat}, ${s.lng}</div></a>`)}</div>`);
 }
 function vStation(id){
  const s=S(id);
  if(!s)throw new Error('Station not found.');
  const ps=PA.filter(p=>data[id][p.id]);
  $('station-name').textContent=s.name;
- $('station-meta').textContent=`${REG[s.reg]} ? ${TY[s.type]} station ? ${s.lat}, ${s.lng}`;
+ $('station-meta').textContent=`${REG[s.reg]} - ${TY[s.type]} station - ${s.lat}, ${s.lng}`;
  $('parameter-rows').innerHTML=opts(ps,p=>{const values=data[id][p.id],average=mean(values);return`<tr><td>${p.name}</td><td>${f(lastv(values),p)} ${p.unit}</td><td>${f(average,p)} ${p.unit}</td><td>${p.low?'min ':''}${p.limit} ${p.unit}</td><td>${f(pct(values,p))}%</td><td>${badge(p,average)}</td></tr>`});
  $('sp').innerHTML=parameterOptions(ps);
  const draw=()=>{clearCharts();const p=P(+$('sp').value),values=data[id][p.id];
@@ -125,7 +125,7 @@ function vMap(){
  const draw=()=>{layer.clearLayers();const p=P(+$('mp').value);
   ST.forEach(s=>{const values=data[s.id][p.id],average=values&&mean(values),status=values?stat(p,average):['Not measured here',''];
    L.circleMarker([s.lat,s.lng],{radius:values?13:7,color:'#fff',weight:2,fillColor:STC[status[1]],fillOpacity:.95})
-    .bindPopup(`<b>${s.name}</b><br>${REG[s.reg]} ? ${TY[s.type]}<br>${values?`${p.name} average: <b>${f(average,p)} ${p.unit}</b><br>Limit: ${p.limit} ${p.unit}<br>${status[0]}`:`${p.name}: not measured here`}<br><a href="/stations/${s.id}">Open station</a>`).addTo(layer)});
+    .bindPopup(`<b>${s.name}</b><br>${REG[s.reg]} - ${TY[s.type]}<br>${values?`${p.name} average: <b>${f(average,p)} ${p.unit}</b><br>Limit: ${p.limit} ${p.unit}<br>${status[0]}`:`${p.name}: not measured here`}<br><a href="/stations/${s.id}">Open station</a>`).addTo(layer)});
  };
  $('mp').onchange=draw;draw();
 }
@@ -160,7 +160,7 @@ function vCompare(){
  const draw=()=>{clearCharts();const p=P(+$('cp').value),mode=$('cm').value,available=ST.filter(s=>data[s.id][p.id]);
   const pool=(ids,months)=>{const values=[];ids.forEach(id=>data[id][p.id].forEach((value,index)=>{if(value!=null&&(!months||months.includes(dates[index].getUTCMonth())))values.push(value)}));return values};
   let labels,datasets,rows=[];
-  if(mode==='q'){labels=SE.map(item=>item[0]);datasets=REG.map((region,index)=>{const ids=available.filter(s=>s.reg===index).map(s=>s.id);SE.forEach(item=>rows.push([`${region} ? ${item[0]}`,pool(ids,item[1])]));return{label:region,backgroundColor:COL[index],data:SE.map(item=>mean(pool(ids,item[1])))}}).filter(dataset=>dataset.data[0]!=null)}
+  if(mode==='q'){labels=SE.map(item=>item[0]);datasets=REG.map((region,index)=>{const ids=available.filter(s=>s.reg===index).map(s=>s.id);SE.forEach(item=>rows.push([`${region} - ${item[0]}`,pool(ids,item[1])]));return{label:region,backgroundColor:COL[index],data:SE.map(item=>mean(pool(ids,item[1])))}}).filter(dataset=>dataset.data[0]!=null)}
   else{const groups=mode==='s'?available.map(s=>[s.name,pool([s.id])]):REG.map((region,index)=>[region,pool(available.filter(s=>s.reg===index).map(s=>s.id))]).filter(group=>group[1].length);rows=groups;labels=groups.map(group=>group[0]);datasets=[{label:p.name+' average',data:groups.map(group=>mean(group[1])),backgroundColor:groups.map(group=>STC[stat(p,mean(group[1]))[1]])}]}
   datasets.push(ds('Limit',labels.map(()=>p.limit),'#d1453b',{type:'line',borderDash:[6,4],borderWidth:1.5}));
   mk('c1',{type:'bar',data:{labels,datasets},options:yAx(p)});

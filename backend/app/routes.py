@@ -169,8 +169,7 @@ def measurement_rows(parameter_id=None, station_id=None, start=None, end=None):
     where = "WHERE " + " AND ".join(conditions) if conditions else ""
     return fetch_all(f"""
         SELECT m.station_id, m.parameter_id, m.value,
-               DATE_FORMAT(m.measured_at, '%Y-%m-%d') AS date,
-               DATE_FORMAT(m.measured_at, '%H:%i') AS time
+               DATE_FORMAT(m.measured_at, '%Y-%m-%d') AS date
         FROM measurements m
         {where}
         ORDER BY m.measured_at
