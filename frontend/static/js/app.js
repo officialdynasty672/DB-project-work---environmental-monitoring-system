@@ -1,4 +1,4 @@
-/* Environmental Monitoring frontend (standalone: runs from sample data, no server needed). */
+/* The frontend gets station, parameter and reading data from the Flask API. */
 const $=id=>document.getElementById(id),app=h=>$('app').innerHTML=h;
 const opts=(a,f)=>a.map(f).join('');
 const TY={air:'Air & weather',water:'Water'};
