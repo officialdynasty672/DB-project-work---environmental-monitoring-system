@@ -13,7 +13,8 @@ CREATE TABLE stations (
   region_id INT NOT NULL,
   latitude DECIMAL(9,6) NOT NULL,
   longitude DECIMAL(9,6) NOT NULL,
-  FOREIGN KEY (region_id) REFERENCES regions(region_id)
+  FOREIGN KEY (region_id) REFERENCES regions(region_id),
+  CONSTRAINT chk_station_type CHECK (station_type IN ('air_weather', 'water'))
 );
 
 CREATE TABLE parameters (
@@ -43,7 +44,8 @@ CREATE TABLE thresholds (
   limit_type VARCHAR(10) NOT NULL,
   source VARCHAR(100) NOT NULL,
   UNIQUE (parameter_id, limit_type),
-  FOREIGN KEY (parameter_id) REFERENCES parameters(parameter_id)
+  FOREIGN KEY (parameter_id) REFERENCES parameters(parameter_id),
+  CONSTRAINT chk_threshold_type CHECK (limit_type IN ('minimum', 'maximum'))
 );
 
 INSERT INTO regions (name)
@@ -81,3 +83,4 @@ VALUES
   (6, 8.5, 'maximum', 'Typical water range'),
   (7, 5, 'maximum', 'Typical water guideline'),
   (8, 5, 'minimum', 'Typical minimum for healthy water');
+

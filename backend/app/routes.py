@@ -1,8 +1,9 @@
 from collections import defaultdict
-from datetime import date, datetime, timedelta
+from datetime import date
 from flask import Blueprint, jsonify, render_template, request
 
 from .db import fetch_all, fetch_one
+from .analysis import SEASONS, correlation, descriptive_statistics, trend_series, unusual_readings
 
 pages = Blueprint("pages", __name__)
 api = Blueprint("api", __name__, url_prefix="/api")
@@ -41,6 +42,14 @@ def compare_page():
 
 def error(message, status):
     return jsonify({"error": message}), status
+
+
+def season_case_sql():
+    cases = " ".join(
+        f"WHEN MONTH(m.measured_at) IN ({', '.join(map(str, months))}) THEN '{name}'"
+        for name, months in SEASONS
+    )
+    return f"CASE {cases} ELSE 'Unknown' END"
 
 
 def stations():
@@ -107,12 +116,12 @@ def reading_status(parameter, value):
     limits = parameter.get("limits", [])
     if not limits:
         return "no_limit"
-    for limit in limits:
-        if limit["type"] == "maximum" and value > limit["value"]:
-            return "above_limit"
-        if limit["type"] == "minimum" and value < limit["value"]:
-            return "above_limit"
-    return "within_limit"
+    ratio = max(1.0, *(limit["value"] / max(value, 1e-9)
+                       if limit["type"] == "minimum" else value / limit["value"]
+                       for limit in limits))
+    if ratio <= 1:
+        return "within_limit"
+    return "well_above_limit" if ratio > 1.5 else "above_limit"
 
 
 def data_range():
@@ -151,7 +160,7 @@ def required_id(name):
         return None, (f"{name} must be a number", 400)
 
 
-def measurement_rows(parameter_id=None, station_id=None, start=None, end=None):
+def measurement_rows(parameter_id, station_id, start, end):
     conditions = []
     values = []
     if parameter_id is not None:
@@ -217,11 +226,6 @@ def list_parameters():
     return jsonify({"parameters": parameter_catalog()})
 
 
-@api.get("/measurements/all")
-def all_measurements():
-    return jsonify({"measurements": measurement_rows()})
-
-
 @api.get("/measurements")
 def measurements():
     station_id, problem = required_id("station_id")
@@ -245,17 +249,59 @@ def measurements():
     if resolution == "raw" and (end - start).days > 31:
         return error("Raw readings are limited to 31 days at a time", 400)
 
-    rows = measurement_rows(parameter_id, station_id, start, end)
-    points = [{"date": row["date"], "value": row["value"]} for row in rows]
-    if resolution == "monthly":
-        grouped = defaultdict(list)
-        for point in points:
-            grouped[point["date"][:7]].append(point["value"])
-        points = [{"date": month, "value": round(sum(values) / len(values), 2)}
-                  for month, values in sorted(grouped.items())]
+    if resolution == "raw":
+        points = [{"date": row["date"], "value": row["value"]}
+                  for row in measurement_rows(parameter_id, station_id, start, end)]
+    else:
+        date_format = "%Y-%m" if resolution == "monthly" else "%Y-%m-%d"
+        points = fetch_all(f"""
+            SELECT DATE_FORMAT(measured_at, '{date_format}') AS date,
+                   AVG(value) AS value, COUNT(*) AS reading_count
+            FROM measurements
+            WHERE parameter_id = %s AND station_id = %s
+              AND DATE(measured_at) >= %s AND DATE(measured_at) <= %s
+            GROUP BY date
+            ORDER BY date
+        """, (parameter_id, station_id, start.isoformat(), end.isoformat()))
     return jsonify({"station_id": station_id, "parameter_id": parameter_id,
                     "parameter": parameter["name"], "unit": parameter["unit"],
                     "resolution": resolution, "points": points})
+
+
+@api.get("/stations/<int:station_id>/summary")
+def station_summary(station_id):
+    station = get_station(station_id)
+    if station is None:
+        return error("Unknown station id", 404)
+    summary = fetch_all("""
+        SELECT p.parameter_id AS id, p.name, p.category, COALESCE(p.unit, '') AS unit,
+               AVG(m.value) AS average, COUNT(m.measurement_id) AS reading_count,
+               MAX(m.measured_at) AS latest_at,
+               (SELECT newest.value FROM measurements newest
+                WHERE newest.station_id = %s
+                  AND newest.parameter_id = p.parameter_id
+                ORDER BY newest.measured_at DESC LIMIT 1) AS latest,
+               CASE WHEN COUNT(m.measurement_id) = 0 THEN NULL
+                    ELSE 100.0 * SUM(CASE WHEN EXISTS (
+                      SELECT 1 FROM thresholds t
+                      WHERE t.parameter_id = p.parameter_id
+                        AND ((t.limit_type = 'maximum' AND m.value > t.limit_value)
+                          OR (t.limit_type = 'minimum' AND m.value < t.limit_value))
+                    ) THEN 1 ELSE 0 END) / COUNT(m.measurement_id) END AS beyond_percent
+        FROM parameters p
+        LEFT JOIN measurements m ON m.parameter_id = p.parameter_id AND m.station_id = %s
+        WHERE (%s = 'water' AND p.category = 'water')
+           OR (%s <> 'water' AND p.category <> 'water')
+        GROUP BY p.parameter_id, p.name, p.category, p.unit
+        ORDER BY p.parameter_id
+    """, (station_id, station_id, station["type"], station["type"]))
+    catalog = parameter_catalog()
+    limits = {item["id"]: item["limits"] for item in catalog}
+    parameter_by_id = {item["id"]: item for item in catalog}
+    for item in summary:
+        item["limits"] = limits.get(item["id"], [])
+        item["status"] = reading_status(parameter_by_id[item["id"]], item["average"]) if item["average"] is not None else "no_data"
+    return jsonify({"station": station, "parameters": summary})
 
 
 @api.get("/dashboard")
@@ -263,6 +309,7 @@ def dashboard():
     station_rows = stations()
     catalog = parameter_catalog()
     latest_day = data_range()
+    first_date = latest_day["first_day"] if latest_day and latest_day["first_day"] else None
     last_date = latest_day["last_day"] if latest_day and latest_day["last_day"] else None
     if last_date:
         latest = fetch_all("""
@@ -290,10 +337,23 @@ def dashboard():
     by_id = {parameter["id"]: parameter for parameter in catalog}
     for row in latest:
         row["status"] = reading_status(by_id[row["parameter_id"]], row["value"])
+    beyond_count = sum(row["status"] in ("above_limit", "well_above_limit") for row in latest)
     region_count = fetch_one("SELECT COUNT(*) AS total FROM regions")["total"]
+    monthly = fetch_all("""
+        SELECT m.parameter_id, r.name AS region,
+               DATE_FORMAT(m.measured_at, '%Y-%m') AS month,
+               ROUND(AVG(m.value), 3) AS average_value
+        FROM measurements m
+        JOIN stations s ON s.station_id = m.station_id
+        JOIN regions r ON r.region_id = s.region_id
+        GROUP BY m.parameter_id, r.region_id, r.name, DATE_FORMAT(m.measured_at, '%Y-%m')
+        ORDER BY m.parameter_id, r.region_id, month
+    """)
     return jsonify({"counts": {"stations": len(station_rows), "regions": region_count,
                                "parameters": len(catalog), "readings": count},
-                    "latest_date": last_date, "latest_readings": latest,
+                    "first_date": first_date, "latest_date": last_date,
+                    "latest_readings": latest, "latest_beyond_count": beyond_count,
+                    "monthly_averages": monthly, "parameters": catalog,
                     "data_note": "Readings are from the connected MySQL database."})
 
 
@@ -329,41 +389,25 @@ def trend():
 
     result_series = []
     for station in selected:
-        rows = measurement_rows(parameter_id, station["id"], start, end)
-        grouped = defaultdict(list)
-        for row in rows:
-            day = date.fromisoformat(row["date"])
-            if resolution == "weekly":
-                key = (day - timedelta(days=day.weekday())).isoformat()
-            elif resolution == "monthly":
-                key = day.strftime("%Y-%m")
-            else:
-                key = day.isoformat()
-            grouped[key].append(row["value"])
-        points = [{"date": key, "value": round(sum(values) / len(values), 2)}
-                  for key, values in sorted(grouped.items())]
-        if len(points) < 10:
+        rows = fetch_all("""
+            SELECT DATE(measured_at) AS date, AVG(value) AS value
+            FROM measurements
+            WHERE parameter_id = %s AND station_id = %s
+              AND DATE(measured_at) >= %s AND DATE(measured_at) <= %s
+            GROUP BY DATE(measured_at)
+            ORDER BY date
+        """, (parameter_id, station["id"], start.isoformat(), end.isoformat()))
+        result = trend_series(rows, resolution)
+        points = result["points"]
+        if result["point_count"] < 10:
             return error("There is not enough data for a trend (need at least 10 points)", 400)
-        values = [point["value"] for point in points]
-        window = {"daily": 7, "weekly": 4, "monthly": 3}[resolution]
-        for index, point in enumerate(points):
-            moving = values[max(0, index - window + 1):index + 1]
-            point["moving_average"] = round(sum(moving) / len(moving), 2)
-        slope = _slope(values)
-        intercept = sum(values) / len(values) - slope * ((len(values) - 1) / 2)
-        for index, point in enumerate(points):
-            point["trend_line"] = round(intercept + slope * index, 2)
-        scale = {"daily": 365, "weekly": 52, "monthly": 12}[resolution]
-        first, last = points[0]["trend_line"], points[-1]["trend_line"]
         result_series.append({
             "station_id": station["id"], "station": station["name"], "points": points,
-            "slope_per_year": round(slope * scale, 3),
-            "percent_change": round((last - first) / first * 100, 2) if first else None,
-            "point_count": len(points),
-            "missing_share": _missing_share(start, end, len(points), resolution),
+            "slope_per_year": result["slope_per_year"],
+            "point_count": result["point_count"],
         })
     return jsonify({"parameter_id": parameter_id, "parameter": parameter["name"],
-                    "unit": parameter["unit"], "limit": parameter["limit"],
+                    "unit": parameter["unit"], "limits": parameter["limits"],
                     "resolution": resolution, "series": result_series})
 
 
@@ -376,34 +420,108 @@ def compare():
     if parameter is None:
         return error("Unknown parameter id", 404)
     group_by = request.args.get("group_by", "station")
-    if group_by not in ("station", "region", "month", "season"):
-        return error("group_by must be station, region, month or season", 400)
+    by_region = request.args.get("by_region") == "1"
+    if group_by not in ("station", "region", "season"):
+        return error("group_by must be station, region or season", 400)
     start, end, problem = date_inputs()
     if problem:
         return error(*problem)
-    station_by_id = {station["id"]: station for station in stations()}
-    grouped = defaultdict(list)
-    for row in measurement_rows(parameter_id, start=start, end=end):
-        station = station_by_id[row["station_id"]]
-        day = date.fromisoformat(row["date"])
-        if group_by == "station":
-            label = station["name"]
-        elif group_by == "region":
-            label = station["region"]
-        elif group_by == "month":
-            label = day.strftime("%B")
-        else:
-            label = season_name(day.month)
-        grouped[label].append(row["value"])
+    season_case = season_case_sql()
+    if group_by == "station":
+        select_group, group_clause = "s.name AS group_name", "s.station_id, s.name"
+    elif group_by == "region":
+        select_group, group_clause = "r.name AS group_name", "r.region_id, r.name"
+    elif by_region:
+        select_group = f"r.name AS region, {season_case} AS season"
+        group_clause = f"r.region_id, r.name, {season_case}"
+    else:
+        select_group, group_clause = f"{season_case} AS group_name", season_case
 
+    grouped = fetch_all(f"""
+        SELECT {select_group}, AVG(m.value) AS average, COUNT(*) AS reading_count,
+               100.0 * AVG(CASE WHEN EXISTS (
+                 SELECT 1 FROM thresholds t
+                 WHERE t.parameter_id = m.parameter_id
+                   AND ((t.limit_type = 'maximum' AND m.value > t.limit_value)
+                     OR (t.limit_type = 'minimum' AND m.value < t.limit_value))
+               ) THEN 1.0 ELSE 0.0 END) AS beyond_percent
+        FROM measurements m
+        JOIN stations s ON s.station_id = m.station_id
+        JOIN regions r ON r.region_id = s.region_id
+        WHERE m.parameter_id = %s
+          AND DATE(m.measured_at) >= %s AND DATE(m.measured_at) <= %s
+        GROUP BY {group_clause}
+        ORDER BY {group_clause}
+    """, (parameter_id, start.isoformat(), end.isoformat()))
     groups = []
-    for label, values in sorted(grouped.items()):
-        groups.append({
-            "group": label,
-            "mean": round(sum(values) / len(values), 2),
-        })
+    for item in grouped:
+        item["average"] = round(float(item["average"]), 3)
+        item["beyond_percent"] = round(float(item["beyond_percent"]), 2) if item["beyond_percent"] is not None else None
+        item["status"] = reading_status(parameter, item["average"])
+        item["group"] = (f"{item['region']} - {item['season']}" if by_region and group_by == "season"
+                         else item.get("group_name", item.get("season")))
+        groups.append(item)
+    return jsonify({"parameter": parameter["name"], "parameter_id": parameter_id,
+                    "unit": parameter["unit"], "limits": parameter["limits"],
+                    "group_by": group_by, "by_region": by_region,
+                    "seasons": [name for name, _ in SEASONS], "groups": groups})
+
+
+@api.get("/analysis/statistics")
+def statistics():
+    parameter_id, problem = required_id("parameter_id")
+    if problem:
+        return error(*problem)
+    parameter = get_parameter(parameter_id)
+    if parameter is None:
+        return error("Unknown parameter id", 404)
+    start, end, problem = date_inputs()
+    if problem:
+        return error(*problem)
+    rows = fetch_all("""
+        SELECT m.station_id, s.name AS station, m.value,
+               DATE_FORMAT(m.measured_at, '%Y-%m-%d') AS date
+        FROM measurements m JOIN stations s ON s.station_id = m.station_id
+        WHERE m.parameter_id = %s
+          AND DATE(m.measured_at) >= %s AND DATE(m.measured_at) <= %s
+    """, (parameter_id, start.isoformat(), end.isoformat()))
     return jsonify({"parameter": parameter["name"], "unit": parameter["unit"],
-                    "group_by": group_by, "groups": groups})
+                    "statistics": descriptive_statistics(rows),
+                    "unusual_readings": unusual_readings(rows)})
+
+
+@api.get("/analysis/correlation")
+def parameter_correlation():
+    first_id, problem = required_id("first_parameter_id")
+    if problem:
+        return error(*problem)
+    second_id, problem = required_id("second_parameter_id")
+    if problem:
+        return error(*problem)
+    region_id, problem = required_id("region_id")
+    if problem:
+        return error(*problem)
+    if first_id == second_id:
+        return error("Choose two different parameters", 400)
+    first, second = get_parameter(first_id), get_parameter(second_id)
+    if first is None or second is None:
+        return error("Unknown parameter id", 404)
+    start, end, problem = date_inputs()
+    if problem:
+        return error(*problem)
+    rows = fetch_all("""
+        SELECT m.parameter_id, DATE_FORMAT(m.measured_at, '%Y-%m-%d') AS date,
+               AVG(m.value) AS value
+        FROM measurements m
+        JOIN stations s ON s.station_id = m.station_id
+        WHERE s.region_id = %s AND m.parameter_id IN (%s, %s)
+          AND DATE(m.measured_at) >= %s AND DATE(m.measured_at) <= %s
+        GROUP BY m.parameter_id, DATE_FORMAT(m.measured_at, '%Y-%m-%d')
+        ORDER BY date, m.parameter_id
+    """, (region_id, first_id, second_id, start.isoformat(), end.isoformat()))
+    result = correlation(rows, first_id, second_id)
+    return jsonify({"first_parameter": first["name"], "second_parameter": second["name"],
+                    **result})
 
 
 @api.get("/map/stations")
@@ -414,64 +532,30 @@ def map_stations():
     parameter = get_parameter(parameter_id)
     if parameter is None:
         return error("Unknown parameter id", 404)
-    if "from" not in request.args and "to" not in request.args:
-        latest = data_range()
-        if latest and latest["last_day"]:
-            start = end = date.fromisoformat(latest["last_day"])
-        else:
-            start = end = date.today()
-    else:
+    if "from" in request.args or "to" in request.args:
         start, end, problem = date_inputs()
         if problem:
             return error(*problem)
-
-    rows = measurement_rows(parameter_id, start=start, end=end)
-    by_station = defaultdict(list)
-    for row in rows:
-        by_station[row["station_id"]].append(row["value"])
-    result = []
-    for station in stations():
-        if parameter not in parameters_for_station(station):
-            continue
-        values = by_station[station["id"]]
-        average = sum(values) / len(values) if values else None
-        result.append({
-            "id": station["id"], "name": station["name"], "region": station["region"],
-            "latitude": station["latitude"], "longitude": station["longitude"],
-            "value": round(average, 2) if average is not None else None,
-            "unit": parameter["unit"],
-            "status": reading_status(parameter, average) if average is not None else "no_data",
-        })
+        date_filter = "AND DATE(m.measured_at) >= %s AND DATE(m.measured_at) <= %s"
+        values = (parameter_id, start.isoformat(), end.isoformat())
+    else:
+        date_filter = ""
+        values = (parameter_id,)
+    result = fetch_all(f"""
+        SELECT s.station_id AS id, s.name, r.name AS region, s.latitude, s.longitude,
+               AVG(m.value) AS value, COUNT(m.measurement_id) AS reading_count
+        FROM stations s
+        JOIN regions r ON r.region_id = s.region_id
+        LEFT JOIN measurements m ON m.station_id = s.station_id
+          AND m.parameter_id = %s {date_filter}
+        WHERE (s.station_type = 'water' AND %s = 'water')
+           OR (s.station_type <> 'water' AND %s <> 'water')
+        GROUP BY s.station_id, s.name, r.name, s.latitude, s.longitude
+        ORDER BY s.station_id
+    """, values + (parameter["category"], parameter["category"]))
+    for station in result:
+        station["value"] = round(float(station["value"]), 2) if station["value"] is not None else None
+        station["unit"] = parameter["unit"]
+        station["status"] = reading_status(parameter, station["value"]) if station["value"] is not None else "no_data"
     return jsonify({"parameter": parameter["name"], "unit": parameter["unit"],
                     "stations": result})
-
-
-def season_name(month):
-    if month in (12, 1, 2, 3):
-        return "dry"
-    if month in (4, 5, 6, 7):
-        return "major rainy"
-    if month == 8:
-        return "short dry"
-    return "minor rainy"
-
-
-def _slope(values):
-    count = len(values)
-    mean_x = (count - 1) / 2
-    mean_y = sum(values) / count
-    denominator = sum((index - mean_x) ** 2 for index in range(count))
-    return sum((index - mean_x) * (value - mean_y)
-               for index, value in enumerate(values)) / denominator if denominator else 0
-
-
-def _missing_share(start, end, point_count, resolution):
-    if resolution == "daily":
-        expected = (end - start).days + 1
-    elif resolution == "weekly":
-        first_week = start - timedelta(days=start.weekday())
-        last_week = end - timedelta(days=end.weekday())
-        expected = (last_week - first_week).days // 7 + 1
-    else:
-        expected = (end.year - start.year) * 12 + end.month - start.month + 1
-    return round(max(0, expected - point_count) / expected, 4) if expected else 0

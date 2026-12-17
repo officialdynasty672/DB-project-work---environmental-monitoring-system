@@ -75,6 +75,7 @@ tbody tr:hover td,table tr:hover td{background:var(--hv)}
 .b.ok,.b.wa,.b.bad{background:var(--ok-s);color:var(--ok)}
 .b.wa{background:var(--wa-s);color:var(--wa)}
 .b.bad{background:var(--bad-s);color:var(--bad)}
+.b.neutral{background:var(--hv);color:var(--mu)}
 .b.ok::before,.b.wa::before,.b.bad::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
 
 /* ---------- Controls ---------- */

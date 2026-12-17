@@ -9,14 +9,19 @@
   </div>
   <div class="card"><div class="cv"><canvas id="c1"></canvas></div></div>
   <div class="card"><div class="tw" id="ct"></div><p class="mu" id="cn"></p></div>
-  <div class="card"><h3>Unusual readings</h3><p class="mu">Values far from that station’s own average (more than 2.8 standard deviations).</p><div class="tw" id="cu"></div></div>
+  <div class="card">
+    <h3>Unusual readings</h3>
+    <p class="mu" id="cu-note">Readings unusually far from a station's own average.</p>
+    <div class="tw" id="cu"></div>
+  </div>
   <div class="card">
     <h3>Are two parameters related?</h3>
     <div class="controls">
-      <label>X<select id="ra"></select></label>
-      <label>Y<select id="rb"></select></label>
+      <label>First parameter<select id="ra"></select></label>
+      <label>Second parameter<select id="rb"></select></label>
       <label>Region<select id="rg"></select></label>
     </div>
-    <div class="cv" style="margin-top:10px"><canvas id="c2"></canvas></div><p id="cr"></p>
+    <p class="mu" id="cr"></p>
+    <div class="cv"><canvas id="c2"></canvas></div>
   </div>
 {% endblock %}
